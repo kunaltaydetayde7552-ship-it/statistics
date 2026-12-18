@@ -258,13 +258,39 @@ toPk (ContParam a b) (fromIntegral -> n) q nQ
 estimateQuantile :: G.Vector v Double => v Double -> Double -> Double
 {-# INLINE estimateQuantile #-}
 estimateQuantile sortedXs k'
-  = (1-g) * item (k-1) + g * item k
+  = interpolate (item (k-1)) (item k) g
   where
-    (k,g) = properFraction k'
+    (k,g0) = properFraction k'
+    -- The interpolation index is computed from several floating-point
+    -- operations.  Snap a fraction that is within one ulp of an endpoint;
+    -- otherwise a mathematically integral order statistic can be blended
+    -- with its neighbour (for example, 1.9999999999999998).
+    g
+      | g0 <= roundingEpsilon     = 0
+      | 1 - g0 <= roundingEpsilon = 1
+      | otherwise                 = g0
     item  = (sortedXs !) . clamp
     --
     clamp = max 0 . min (n - 1)
     n     = G.length sortedXs
+
+-- Stable linear interpolation for values with opposite signs.  Computing
+-- @x + g * (y - x)@ can overflow for extreme endpoints, while multiplying
+-- both terms separately preserves the finite scale.  The explicit symmetry
+-- case also makes the median of [-a,a] exactly zero when the interpolation
+-- fraction is rounded by one ulp.
+interpolate :: Double -> Double -> Double -> Double
+interpolate x y g
+  | g == 0 = x
+  | g == 1 = y
+  | x < 0 && y > 0 && x == negate y
+             && abs (g - 0.5) <= roundingEpsilon = 0
+  | x < 0 && y > 0 = g * y - (1 - g) * negate x
+  | otherwise      = (1 - g) * x + g * y
+{-# INLINE interpolate #-}
+
+roundingEpsilon :: Double
+roundingEpsilon = encodeFloat 1 (-52)
 
 psort :: G.Vector v Double => v Double -> Int -> v Double
 psort xs k = partialSort (max 0 $ min (G.length xs - 1) k) xs

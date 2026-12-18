@@ -21,6 +21,12 @@ tests = testGroup "Quantiles"
       (0.0, 0.9166666666666667, 5.000000000000003, 9.083333333333334, 10.0)
   , testCase "R alg. 9" $ compareWithR normalUnbiased
       (0.0000, 0.9375, 5.0000, 9.0625, 10.0000)
+  , testCase "medianUnbiased handles extreme symmetric samples" $ do
+      let a = 1.7e308
+      assertEqual "two-point symmetric median" 0.0 $
+        median medianUnbiased (U.fromList [-a, a])
+      assertEqual "three-point symmetric median" 0.0 $
+        median medianUnbiased (U.fromList [-a, 0, a])
   , testProperty "alg 7." propWeigtedAverage
     -- Test failures
   , testCase "weightedAvg should throw errors" $ do
